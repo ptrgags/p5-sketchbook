@@ -1,5 +1,5 @@
-import { MIDIPitch } from "../sketchlib/music/MIDIPitch.js";
-import { A_1 } from "../sketchlib/music/pitches.js";
+import { MIDIPitch } from "../music/MIDIPitch.js";
+import { A_1 } from "../music/pitches.js";
 
 /**
  * There are four keyboard scaling types, -LIN, -EXP, +EXP, +LIN
@@ -41,13 +41,15 @@ DX7ScalingCurve.INIT = Object.freeze(
 export class DX7KeyLevelScaling {
   /**
    * Constructor
-   * @param {number} rate_scale
    * @param {number} breakpoint 0-99, with 0=A-1, 99=C8
    * @param {DX7ScalingCurve} left_curve
    * @param {DX7ScalingCurve} right_curve
    */
-  constructor(rate_scale, breakpoint, left_curve, right_curve) {
-    this.rate_scale = rate_scale;
+  constructor(breakpoint, left_curve, right_curve) {
+    if (breakpoint < 0 || breakpoint > 99) {
+      throw new Error("breakpoint must be in [0, 99]");
+    }
+
     this.breakpoint = breakpoint;
     this.left_curve = left_curve;
     this.right_curve = right_curve;
@@ -57,7 +59,7 @@ export class DX7KeyLevelScaling {
    * Convert breakpoint MIDI
    * @type {number}
    */
-  get breakpoint_midi() {
+  get #breakpoint_midi() {
     return A_1 + this.breakpoint;
   }
 
@@ -65,14 +67,11 @@ export class DX7KeyLevelScaling {
    * Format the breakpoint as a MIDI note
    */
   get breakpoint_name() {
-    return MIDIPitch.format_pitch(this.breakpoint_midi);
+    return MIDIPitch.format_pitch(this.#breakpoint_midi);
   }
 
+  // Temporary
   toString() {
-    if (this.rate_scale === 0) {
-      return "";
-    }
-
     let left_curve = this.left_curve.toString();
     let right_curve = this.right_curve.toString();
 
@@ -83,17 +82,24 @@ export class DX7KeyLevelScaling {
       right_curve = `->${right_curve}`;
     }
 
-    // TODO: Is this correct? when both depths are set to 0, rate scaling
-    // should in theory do nothing. Weirdly, a lot of built-in patches
-    // trigger this case
-    if (left_curve === "" && right_curve === "") {
-      console.warn("rate scale set but not left/right depth??");
-      return "";
+    return `${left_curve}${this.breakpoint_name}${right_curve}`;
+  }
+
+  /**
+   * Convert a note name to a breakpoint number
+   * @param {string} note_name The note name of the breakpoint
+   * @returns {number} breakpoint number used in this class
+   */
+  static breakpoint_from_note_name(note_name) {
+    const midi_breakpoint = MIDIPitch.parse_pitch(note_name);
+    const breakpoint = midi_breakpoint - A_1;
+    if (breakpoint < 0 || breakpoint > 99) {
+      throw new Error("breakpoint must be in [A-1, C8]");
     }
 
-    return `${left_curve}${this.breakpoint_name}(${this.rate_scale})${right_curve}`;
+    return breakpoint;
   }
 }
 DX7KeyLevelScaling.INIT = Object.freeze(
-  new DX7KeyLevelScaling(0, 0, DX7ScalingCurve.INIT, DX7ScalingCurve.INIT),
+  new DX7KeyLevelScaling(0, DX7ScalingCurve.INIT, DX7ScalingCurve.INIT),
 );

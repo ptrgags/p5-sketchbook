@@ -1,6 +1,10 @@
-import { decode_dx7 } from "../DX7PatchViewer/decode_dx7.js";
-import { DX7Voice } from "../DX7PatchViewer/DX7Voice.js";
+import { decode_dx7 } from "../sketchlib/dx7/decode_dx7.js";
+import { download_file } from "../sketchlib/dom/download_file.js";
 import { expect_element } from "../sketchlib/dom/expect_element.js";
+import { encode_dx7_file } from "../sketchlib/dx7/encode_dx7.js";
+import { DX7Voice } from "../sketchlib/dx7/DX7Voice.js";
+import { DX7Cartridge } from "../sketchlib/dx7/DX7Cartridge.js";
+import { dx7_from_csv } from "../sketchlib/dx7/dx7_csv.js";
 
 /**
  *
@@ -47,11 +51,16 @@ export class DX7CartridgeOrganizer {
         throw new Error("Please select a DX7 cartridge file (.syx)");
       }
 
-      const [syx_file] = files;
-      const syx_buffer = await syx_file.arrayBuffer();
-
-      const dx7_cartridge = decode_dx7(syx_buffer);
-      this.voices.push(...dx7_cartridge.voices);
+      const [file] = files;
+      if (file.name.endsWith(".csv")) {
+        const csv_text = await file.text();
+        const voices = dx7_from_csv(csv_text);
+        this.voices.push(...voices);
+      } else {
+        const syx_buffer = await file.arrayBuffer();
+        const dx7_cartridge = decode_dx7(syx_buffer);
+        this.voices.push(...dx7_cartridge.voices);
+      }
 
       clear_children(voices_select);
 
@@ -89,6 +98,13 @@ export class DX7CartridgeOrganizer {
 
       // if we filled up the cartridge, disable this button
       update_add_button();
+
+      // Also increment the selectedIndex on the left so you can
+      // continue to press the add button
+      voices_select.selectedIndex = Math.min(
+        voices_select.selectedIndex + 1,
+        this.voices.length - 1,
+      );
     });
 
     const update_move_buttons = () => {
@@ -115,7 +131,7 @@ export class DX7CartridgeOrganizer {
       delete_button.disabled = false;
 
       // Uncomment when I'm ready to do the exporting
-      // rename_button.disabled = false;
+      rename_button.disabled = false;
     });
 
     rename_button.addEventListener("click", () => {
@@ -189,6 +205,12 @@ export class DX7CartridgeOrganizer {
 
       // Since we removed a voice, there will always be room for more!
       update_add_button();
+    });
+
+    export_button.addEventListener("click", () => {
+      const cartridge = new DX7Cartridge(...this.cartridge_voices);
+      const file = encode_dx7_file(cartridge, "cartridge.syx");
+      download_file(file);
     });
   }
 }
